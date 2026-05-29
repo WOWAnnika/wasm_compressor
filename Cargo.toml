@@ -1,0 +1,20 @@
+[package]
+name = "wasm_compressor"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Crate: wasm-bindgen — generates JS bindings for Rust structs and functions.
+wasm-bindgen = "0.2"
+
+# Crate: brotli — pure-Rust Brotli compressor / decompressor.
+brotli = "8"
+
+# Crate: image — image decoding / encoding library (PNG, TIFF, JPEG).
+image = { version = "0.25.10", default-features = false, features = ["png", "tiff", "jpeg"] }
+
+# Crate: byteorder — read little-/big-endian integers safely.
+byteorder = "1.5"

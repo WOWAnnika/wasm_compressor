@@ -1,0 +1,16 @@
+{
+  "name": "wasm_compressor",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "npm": ">=11.10.0"
+  },
+  "scripts": {
+    "test": "npx playwright test",
+    "test:headed": "npx playwright test --headed",
+    "benchmark": "node test/run-benchmark.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0"
+  }
+}

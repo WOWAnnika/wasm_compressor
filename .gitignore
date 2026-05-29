@@ -1,0 +1,6 @@
+/target
+/node_modules
+/test-results
+benchmark-results.csv
+AGENTS.md
+GUIDE.md

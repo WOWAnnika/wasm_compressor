@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <title>WASM vs JavaScript Komprimering</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: sans-serif; padding: 20px; max-width: 1600px; margin: 0 auto; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; margin-top: 10px; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .note { color: #666; font-size: 14px; margin-top: 5px; }
+        .controls { margin: 15px 0; padding: 15px; background: #fafafa; border-radius: 5px; border: 1px solid #ddd; }
+        .control-group { margin-bottom: 10px; }
+        label { margin-right: 15px; cursor: pointer; }
+        input[type="range"] { width: 300px; vertical-align: middle; }
+        #qualityValue { font-weight: bold; margin-left: 10px; }
+
+        #fileList { margin: 10px 0; padding: 10px; background: #f9f9f9; border-radius: 5px; border: 1px solid #eee; max-height: 150px; overflow-y: auto; }
+        #fileList ul { margin: 0; padding-left: 20px; }
+        #fileList li { margin-bottom: 4px; }
+
+        #resultsTable { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
+        #resultsTable th, #resultsTable td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+        #resultsTable th { background: #f0f0f0; font-weight: bold; }
+        #resultsTable tbody tr { cursor: pointer; }
+        #resultsTable tbody tr:hover { background: #f5f5f5; }
+        #resultsTable .status-pending { color: #999; }
+        #resultsTable .status-processing { color: #f0a000; }
+        #resultsTable .status-done { color: #28a745; }
+        #resultsTable .status-error { color: #dc3545; }
+        #resultsTable .na { color: #999; font-style: italic; }
+
+        .detail-row { display: none; }
+        .detail-row.active { display: table-row; }
+        .detail-cell { padding: 15px; background: #fafafa; border-bottom: 2px solid #ddd; }
+        .detail-grid { display: flex; gap: 15px; flex-wrap: wrap; }
+        .detail-column { flex: 1; min-width: 220px; padding: 10px; background: #fff; border: 1px solid #ddd; border-radius: 5px; }
+        .detail-column h4 { margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 6px; }
+        .detail-column img { max-width: 100%; height: auto; border: 1px solid #ccc; border-radius: 5px; background: #eee; }
+        .detail-column a { display: inline-block; padding: 6px 12px; background: #007bff; color: white; text-decoration: none; border-radius: 5px; margin-top: 8px; font-size: 13px; }
+        .detail-column a:hover { background: #0056b3; }
+        .detail-stats { margin: 8px 0; font-size: 13px; line-height: 1.5; }
+
+        #summaryBar { margin-top: 15px; padding: 12px 15px; background: #e9f5ff; border-radius: 5px; border: 1px solid #b3d7ff; display: none; font-size: 14px; }
+        #summaryBar strong { margin-right: 15px; }
+        .summary-item { display: inline-block; margin-right: 20px; }
+        .stats-detail { font-size: 12px; color: #666; margin-top: 2px; }
+        .progress-info { font-size: 13px; color: #0066cc; margin-left: 10px; }
+    </style>
+</head>
+<body>
+
+<h2>WASM vs JavaScript Komprimering</h2>
+
+<input type="file" id="fileInput" accept=".dng,.tiff,.tif" multiple />
+<div class="note">Vælg en eller flere DNG/TIFF-filer. Klik på en række for at se forhåndsvisning og detaljer.</div>
+
+<div id="fileList" style="display:none;">
+    <strong>Valgte filer:</strong>
+    <ul id="fileListItems"></ul>
+</div>
+
+<div class="controls">
+    <div class="control-group" id="decodeSizePanel" style="display: none; background: #f0f8ff; border: 1px solid #b3d7ff; border-radius: 5px; padding: 12px;">
+        <strong>Original → Dekodet størrelse:</strong>
+        <div id="decodeSizeList" style="margin-top: 6px; font-size: 13px; line-height: 1.6;"></div>
+        <div class="note" style="margin-top: 6px;">Dekodet RGBA = width × height × 4 bytes. Dette er input-størrelsen som PNG/JPEG komprimerer.</div>
+    </div>
+    <div class="control-group">
+        <strong>Komprimeringsmetode:</strong><br>
+        <label><input type="radio" name="mode" value="lossless" checked> Lossless (brotli vs pako vs gzip)</label><br>
+        <label><input type="radio" name="mode" value="lossy"> Lossy (JPEG)</label><br>
+        <label><input type="radio" name="mode" value="png"> PNG</label>
+    </div>
+    <div class="control-group" id="brotliQualityControl">
+        <strong>Brotli kvalitet:</strong> <span id="brotliQualityValue">6</span><br>
+        <input type="range" id="brotliQualitySlider" min="1" max="11" value="6">
+        <div class="note">1 = hurtigst, 11 = bedst. 4-6 anbefales.</div>
+    </div>
+    <div class="control-group" id="qualityControl" style="display: none;">
+        <strong>JPEG kvalitet:</strong> <span id="qualityValue">80</span>%<br>
+        <input type="range" id="qualitySlider" min="1" max="100" value="80">
+        <div class="note">Lavere værdi = mindre fil, mere kvalitetstab</div>
+    </div>
+    <div class="control-group">
+        <label><input type="checkbox" id="includePureJs"> Inkluder Pure JS (langsommere)</label>
+        <div class="note">Pure JS kører pako/jpeg-js/UPNG.js uden browser-native API'er. Meget langsommere, men en ren runtime-sammenligning.</div>
+    </div>
+    <div class="control-group">
+        <label><input type="checkbox" id="repeatMode"> Gentag kørsler (statistik)</label>
+        <span style="margin-left: 15px;">Antal gentagelser: <input type="number" id="repeatCount" value="5" min="2" max="100" style="width: 60px; padding: 4px;"></span>
+        <div class="note">Kører hver komprimering flere gange og beregner gennemsnit, standardafvigelse, min/max. Nyttigt til at sammenligne forudsigelighed.</div>
+    </div>
+</div>
+
+<div id="status">Vælg filer for at starte.</div>
+<button id="compressBtn" disabled>Start komprimering</button>
+<button id="clearBtn" style="display:none; margin-left: 10px;">Ryd resultater</button>
+
+<div id="summaryBar"></div>
+
+<table id="resultsTable" style="display:none;">
+    <thead>
+        <tr>
+            <th>Filnavn</th>
+            <th>Original</th>
+            <th>WASM</th>
+            <th>Pure JS</th>
+            <th>Browser JS</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody id="resultsBody"></tbody>
+</table>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
